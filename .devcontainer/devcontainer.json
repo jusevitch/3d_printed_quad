@@ -1,22 +1,21 @@
 {
     "name": "PX4 ROS2 Environment",
-    "image": "frostin/ros2-px4",
-    // "build": {
+    // "image": "frostin/ros2-px4",
+    "build": {
         // "dockerfile": "Dockerfile"
-        // "dockerfile": "Dockerfile.jazzy"
+        "dockerfile": "Dockerfile.jazzy"
         // "dockerfile": "Dockerfile.vgl"
-    // },
-    "mounts": [
-        "source=${localWorkspaceFolder}/src,target=/root/ros2_ws/src/myproject,type=bind,consistency=cached",
-        "source=/tmp/.X11-unix,target=/tmp/.X11-unix,type=bind"
-    ],
+    },
     "runArgs": [
-        "--env=DISPLAY=${localEnv:DISPLAY}",
         "--network=host",
-        "--device=/dev/dri:/dev/dri"
+        "--device=/dev/dri:/dev/dri",
+        "--volume=/tmp/.X11-unix:/tmp/.X11-unix:rw",
+        "--volume=${localEnv:HOME}/.Xauthority:/root/.Xauthority:rw"
     ],
     "containerEnv": {
         "DISPLAY": "${localEnv:DISPLAY}",
+        "XAUTHORITY": "/root/.Xauthority",
+        "QT_X11_NO_MITSHM": "1",
         "LIBGL_ALWAYS_INDIRECT": "0",
         "LIBGL_ALWAYS_SOFTWARE": "0"
     },

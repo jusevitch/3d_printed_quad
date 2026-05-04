@@ -30,7 +30,7 @@ RUN apt-get update && apt-get install -y \
     xterm \
     # QGroundControl dependencies
     libfuse2 \
-    libxcb": "frostin/ros2-px4",-xinerama0 \
+    libxcb-xinerama0 \
     libxkbcommon-x11-0 \
     libxcb-cursor-dev \
     gstreamer1.0-plugins-bad \
