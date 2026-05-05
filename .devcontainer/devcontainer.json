@@ -1,23 +1,65 @@
 {
     "name": "PX4 ROS2 Environment",
-    // "image": "frostin/ros2-px4",
     "build": {
-        // "dockerfile": "Dockerfile"
-        "dockerfile": "Dockerfile.jazzy"
+        "dockerfile": "Dockerfile"
+        // "dockerfile": "Dockerfile.jazzy"
         // "dockerfile": "Dockerfile.vgl"
     },
+    // Noble's base image ships a default `ubuntu` user at UID 1000. We use it
+    // directly instead of creating our own (e.g. `vscode`) -- avoids the UID
+    // collision and keeps the container user matching what cloud-init / a
+    // host-side `ubuntu` user would expect for bind-mount permissions.
+    "remoteUser": "ubuntu",
+    "containerUser": "ubuntu",
+    // GPU passthrough -- REQUIRED. The host must have nvidia-container-toolkit installed and
+    // the docker daemon configured with the nvidia runtime. See README "Host prerequisites".
     "runArgs": [
-        "--network=host",
-        "--device=/dev/dri:/dev/dri",
+        "--gpus=all",
+        "--net=host",
+        "--ipc=host",
         "--volume=/tmp/.X11-unix:/tmp/.X11-unix:rw",
-        "--volume=${localEnv:HOME}/.Xauthority:/root/.Xauthority:rw"
+        "--volume=${localEnv:HOME}/.Xauthority:/home/ubuntu/.Xauthority:rw"
     ],
+    "hostRequirements": {
+        "gpu": "optional"
+    },
     "containerEnv": {
+        "UV_PYTHON": ">=3.12",
+        "ROS_DISTRO": "jazzy",
+        "OLLAMA_HOST": "http://127.0.0.1:11434",
+        "DEEPAGENT_MODEL": "ollama:gemma4:e2b",
+        // X11 Forwarding
         "DISPLAY": "${localEnv:DISPLAY}",
         "XAUTHORITY": "/root/.Xauthority",
         "QT_X11_NO_MITSHM": "1",
         "LIBGL_ALWAYS_INDIRECT": "0",
-        "LIBGL_ALWAYS_SOFTWARE": "0"
+        "LIBGL_ALWAYS_SOFTWARE": "0",
+        // Expose NVIDIA *graphics* capabilities, not just compute. Without this,
+        // RViz/Gazebo either fail to find a GL context or fall back to llvmpipe.
+        "NVIDIA_VISIBLE_DEVICES": "all",
+        "NVIDIA_DRIVER_CAPABILITIES": "all"
     },
-    "workspaceFolder": "/root/ros2_ws"
+    "features": {
+        // common-utils is intentionally NOT used here because the Dockerfile already grants
+        // sudo to the ubuntu user; common-utils would duplicate that config and may also try
+        // to create a `vscode` user we don't want. Keep features minimal -- heavy lifting is
+        // in the Dockerfile.
+        "ghcr.io/devcontainers/features/git:1": {},
+        "ghcr.io/devcontainers/features/github-cli:1": {}
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "charliermarsh.ruff",
+                "ms-iot.vscode-ros",
+                "anthropic.claude-code"
+            ]
+        }
+    },
+    "forwardPorts": [
+        11434
+    ],
+    "postCreateCommand": "bash .devcontainer/setup.sh",
+    "postStartCommand": "bash .devcontainer/start-ollama.sh"
 }

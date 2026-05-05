@@ -2,6 +2,9 @@
 px4_msgs/
 px4_msgs_old/
 translation_node/
+src/px4_msgs/
+src/px4_msgs_old/
+src/translation_node/
 
 # Project specific
 *.log
