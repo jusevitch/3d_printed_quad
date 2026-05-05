@@ -72,34 +72,59 @@ source /opt/ros/jazzy/setup.bash
 # shellcheck disable=SC1091
 source "$REPO_ROOT/.venv/bin/activate"
 
-echo "--- uv sync --inexact"
-# --inexact: leave system-site packages alone (rclpy must remain visible).
-uv sync --inexact || {
-    echo "WARN: uv sync failed; rerun manually after fixing pyproject.toml." >&2
-}
+if [ -f "$REPO_ROOT/pyproject.toml" ]; then
+    echo "--- uv sync --inexact"
+    # --inexact: leave system-site packages alone (rclpy must remain visible).
+    uv sync --inexact || {
+        echo "WARN: uv sync failed; rerun manually after fixing pyproject.toml." >&2
+    }
+else
+    echo "--- skipping uv sync: no pyproject.toml at $REPO_ROOT"
+fi
 
 # -----------------------------------------------------------------------------
 # rosdep + colcon build
 # -----------------------------------------------------------------------------
+
+# Stage pre-baked PX4 ROS 2 message packages into the workspace's src/.
+# The Dockerfile clones px4_msgs (+ px4_msgs_old + translation_node) into
+# /opt/px4_ros_packages/src/ because /workspaces gets bind-mounted at container
+# start, which would otherwise shadow anything stashed there. Copy them in
+# now so colcon picks them up alongside the user's packages and rosdep is
+# happy about the px4_msgs <depend> in package.xml.
+if [ -d /opt/px4_ros_packages/src ]; then
+    mkdir -p "$REPO_ROOT/src"
+    for pkg_dir in /opt/px4_ros_packages/src/*/; do
+        pkg_name="$(basename "$pkg_dir")"
+        if [ ! -d "$REPO_ROOT/src/$pkg_name" ]; then
+            echo "--- staging $pkg_name -> $REPO_ROOT/src/"
+            cp -r "$pkg_dir" "$REPO_ROOT/src/"
+        fi
+    done
+fi
+
 echo "--- rosdep update (best effort)"
 rosdep update || echo "WARN: rosdep update failed; continuing." >&2
 
-echo "--- rosdep install for ros2_ws/src"
+echo "--- rosdep install for src"
+# px4_msgs is a source package (not on rosdistro). It's now staged into src/
+# above so colcon can build it; rosdep still needs --skip-keys to ignore the
+# unresolvable apt lookup. rclpy comes from /opt/ros/jazzy, not from rosdep.
 rosdep install \
     --from-paths "$REPO_ROOT/src" \
     --ignore-src -r -y \
-    --skip-keys "rclpy" \
+    --skip-keys "rclpy px4_msgs" \
     || echo "WARN: rosdep install reported issues; continuing." >&2
 
 echo "--- colcon build"
 (
-    cd "$REPO_ROOT/ros2_ws"
+    cd "$REPO_ROOT"
     colcon build --symlink-install
 ) || {
     echo "###################################################################"
     echo "### WARNING: colcon build failed.                                   "
     echo "### The container is still usable; rerun:                           "
-    echo "###     cd ros2_ws && colcon build --symlink-install                "
+    echo "###     cd $REPO_ROOT && colcon build --symlink-install             "
     echo "### after resolving the underlying issue.                           "
     echo "###################################################################"
 }
@@ -113,8 +138,8 @@ if ! grep -qF "$BASHRC_MARKER" "$HOME/.bashrc" 2>/dev/null; then
 
 $BASHRC_MARKER
 source /opt/ros/jazzy/setup.bash
-if [ -f "$REPO_ROOT/ros2_ws/install/setup.bash" ]; then
-    source "$REPO_ROOT/ros2_ws/install/setup.bash"
+if [ -f "$REPO_ROOT/install/setup.bash" ]; then
+    source "$REPO_ROOT/install/setup.bash"
 fi
 if [ -f "$REPO_ROOT/.venv/bin/activate" ]; then
     # shellcheck disable=SC1091
@@ -136,9 +161,13 @@ EOF
 fi
 
 # -----------------------------------------------------------------------------
-# .bash_aliases
+# .bash_aliases (optional -- repo may not ship one)
 # -----------------------------------------------------------------------------
-cp -f "$REPO_ROOT/.devcontainer/.bash_aliases" "$HOME/.bash_aliases"
+if [ -f "$REPO_ROOT/.devcontainer/.bash_aliases" ]; then
+    cp -f "$REPO_ROOT/.devcontainer/.bash_aliases" "$HOME/.bash_aliases"
+else
+    echo "--- no .devcontainer/.bash_aliases in repo; skipping"
+fi
 if ! grep -qF 'source ~/.bash_aliases' "$HOME/.bashrc" 2>/dev/null; then
     cat >> "$HOME/.bashrc" <<'EOF'
 

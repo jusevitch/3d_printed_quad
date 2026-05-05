@@ -13,7 +13,7 @@ commands = [
     "cd ~/PX4-Autopilot && make px4_sitl gz_x500",
 
     # Run QGroundControl
-    "cd ~/QGroundControl && ./QGroundControl.AppImage"
+    "cd /opt/QGroundControl && ./AppRun"
 ]
 
 # Loop through each command in the list
